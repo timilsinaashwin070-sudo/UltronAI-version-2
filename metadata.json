@@ -1,0 +1,6 @@
+{
+  "name": "Jarvis Android Assistant",
+  "description": "Personal bilingual Android voice and automation assistant for apps, calls, messages, device controls, daily schedule, reminders, and instant answers.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

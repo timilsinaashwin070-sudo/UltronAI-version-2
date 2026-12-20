@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: 'DM Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: #0B0D12;
+    color: #F3F5F8;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@keyframes jarvis-spin-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes jarvis-spin-ccw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes jarvis-wave-bar {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.jarvis-spin-slow {
+  animation: jarvis-spin-cw 26s linear infinite;
+  transform-origin: center;
+}
+
+.jarvis-spin-slow-ccw {
+  animation: jarvis-spin-ccw 34s linear infinite;
+  transform-origin: center;
+}
+
+.jarvis-spin-med {
+  animation: jarvis-spin-cw 14s linear infinite;
+  transform-origin: center;
+}
+
+.jarvis-spin-fast {
+  animation: jarvis-spin-cw 5s linear infinite;
+  transform-origin: center;
+}
+
+.jarvis-spin-fast-ccw {
+  animation: jarvis-spin-ccw 7s linear infinite;
+  transform-origin: center;
+}
+
+.jarvis-wave {
+  animation: jarvis-wave-bar 0.9s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

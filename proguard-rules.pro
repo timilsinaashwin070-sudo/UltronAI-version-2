@@ -1,0 +1,1 @@
+-keepclassmembers class com.ultron.assistant.MainActivity$UltronNativeBridge { *; }

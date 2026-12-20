@@ -1,0 +1,181 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'voiceLang', 'autoSpeak', 'wakeWordEnabled', 'bridgeWebhookUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'voiceLang', 'autoSpeak', 'wakeWordEnabled', 'wakeWord', 'bridgeWebhookUrl', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.voiceLang is string && data.voiceLang in ['en-US', 'en-IN'] && data.voiceLang.size() <= 16
+        && data.autoSpeak is bool
+        && data.wakeWordEnabled is bool
+        && (!('wakeWord' in data) || (data.wakeWord is string && data.wakeWord.size() >= 2 && data.wakeWord.size() <= 40 && data.wakeWord.matches('^[a-zA-Z0-9\\s\\-]{2,40}$')))
+        && data.bridgeWebhookUrl is string && data.bridgeWebhookUrl.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReminder(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'kind', 'scheduledTime', 'dateStr', 'priority', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'kind', 'scheduledTime', 'dateStr', 'priority', 'completed', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.kind is string && data.kind in ['reminder', 'schedule'] && data.kind.size() <= 20
+        && data.scheduledTime is string && data.scheduledTime.size() <= 40
+        && data.dateStr is string && data.dateStr.size() <= 20
+        && data.priority is string && data.priority in ['normal', 'high'] && data.priority.size() <= 16
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'phone', 'relation', 'favorite', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'phone', 'relation', 'favorite', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 32 && data.phone.matches('^[0-9+\\-\\s()]{3,32}$')
+        && data.relation is string && data.relation.size() <= 60
+        && data.favorite is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeviceState(data, userId) {
+      return data.keys().hasAll(['ownerId', 'wifi', 'bluetooth', 'mobileData', 'dnd', 'flashlight', 'batterySaver', 'brightness', 'volume', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'wifi', 'bluetooth', 'mobileData', 'dnd', 'flashlight', 'batterySaver', 'brightness', 'volume', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.wifi is bool
+        && data.bluetooth is bool
+        && data.mobileData is bool
+        && data.dnd is bool
+        && data.flashlight is bool
+        && data.batterySaver is bool
+        && data.brightness is int && data.brightness >= 0 && data.brightness <= 100
+        && data.volume is int && data.volume >= 0 && data.volume <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, userId) {
+      return data.keys().hasAll(['ownerId', 'role', 'text', 'actionSummary', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'text', 'actionSummary', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.role is string && data.role in ['user', 'assistant'] && data.role.size() <= 16
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 4000
+        && data.actionSummary is string && data.actionSummary.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'voiceLang', 'autoSpeak', 'wakeWordEnabled', 'wakeWord', 'bridgeWebhookUrl', 'updatedAt']);
+      allow delete: if false;
+
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(reminderId)
+          && isValidReminder(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwner(userId) && isValidId(reminderId)
+          && isValidReminder(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'kind', 'scheduledTime', 'dateStr', 'priority', 'completed', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+
+      match /contacts/{contactId} {
+        allow get: if isOwner(userId) && isValidId(contactId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(contactId)
+          && isValidContact(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwner(userId) && isValidId(contactId)
+          && isValidContact(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'relation', 'favorite', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(contactId);
+      }
+
+      match /deviceState/{stateId} {
+        allow get: if isOwner(userId) && isValidId(stateId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(stateId)
+          && isValidDeviceState(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwner(userId) && isValidId(stateId)
+          && isValidDeviceState(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['wifi', 'bluetooth', 'mobileData', 'dnd', 'flashlight', 'batterySaver', 'brightness', 'volume', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(messageId)
+          && isValidMessage(incoming(), userId)
+          && incoming().createdAt == request.time
+          && parentUserExists(userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+    }
+  }
+}

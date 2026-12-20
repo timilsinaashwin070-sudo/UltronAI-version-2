@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Ultron</string>
+    <string name="accessibility_label">Ultron Device Control Bridge</string>
+</resources>
